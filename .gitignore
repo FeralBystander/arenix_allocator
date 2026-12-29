@@ -1,0 +1,7 @@
+# Build output
+build/
+*.o
+*.a
+
+# Windows download markers
+*Zone.Identifier
