@@ -3,5 +3,7 @@ build/
 *.o
 *.a
 
+conformance_build/
+
 # Windows download markers
 *Zone.Identifier
