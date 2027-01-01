@@ -117,15 +117,20 @@ void  ra_free(ra_region_t* r, void* p, size_t size){
 
 ra_marker_t  ra_mark(ra_region_t* r){
     ra_marker_t marker = {0};
+    marker.opaque[0] = r->used; // opaque[0] = currently used space
+    marker.opaque[1] = r->requested; // opaque[1] = total requested space
     return marker;
 }
 
 void ra_rewind(ra_region_t* r, ra_marker_t m){
-
+    r->used = m.opaque[0];
+    r->requested = m.opaque[1];
+    
 }
 
 void ra_reset(ra_region_t* r){
-
+    r->used = 0;
+    r->requested = 0;
 }
 
 void ra_epoch_advance(ra_region_t* r){
