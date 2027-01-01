@@ -10,6 +10,10 @@ struct ra_region {
     size_t used;
     size_t total;
     size_t max_capacity;
+    
+    // accounting
+    size_t requested;
+    size_t peak;
 };
 
 //--------------------IDENTITY FUNCTIONS--------------------------------------
@@ -41,10 +45,16 @@ ra_region_t* ra_create(const ra_config_t* cfg){
     if(capacity == 0) capacity = 64*1024;
     if(max !=0 && capacity > max)capacity = max;
 
+    if(capacity > SIZE_MAX -4095)return NULL;
+
+    capacity = (capacity + 4095) & ~(size_t)4095;
+
     ra_region_t* r = malloc(sizeof(*r));
     if(r == NULL) return NULL;
 
-    r->chunk_start = malloc(capacity);
+    
+
+    r->chunk_start = aligned_alloc(4096,capacity);
     if(r->chunk_start == NULL) {
         free(r);
         return NULL;
@@ -53,6 +63,8 @@ ra_region_t* ra_create(const ra_config_t* cfg){
     r->total =capacity;
     r->max_capacity = max;
     r->used = 0;
+    r->requested =0;
+    r->peak =0;
 
     return r;
 
@@ -77,15 +89,24 @@ void ra_warmup(ra_region_t* r){
 
 void* ra_alloc(ra_region_t* r, size_t size, size_t align){
     if(align == 0)  align = 1;
-    if((align & (align-1))!= 0 || align > 4096) return NULL;
+    if((align & (align-1))!= 0 || align > 4096) return NULL; //checking for valid align
 
+    size_t start = (r->used + align-1) & ~(align-1); // chunk start is already aligned so aligning offset guarantees proper align
+    if(size > r->total -start) return NULL; 
+    if(r->max_capacity !=0)
+        if(start> r->max_capacity || size > r->max_capacity-start) return NULL;
+
+    r->used = start+size;
+    r->requested += size;
+    if(r->used > r->peak) r->peak = r->used;
+    return r->chunk_start + start;
     
 
 
 }
 
 void* ra_alloc_ex(ra_region_t* r, const ra_request_t* req){
-    return NULL;
+    return ra_alloc(r, req->size,req->align);
 }
 
 void  ra_free(ra_region_t* r, void* p, size_t size){
@@ -114,7 +135,14 @@ void ra_epoch_advance(ra_region_t* r){
 //--------------------INTROSPECTION FUNCTIONS---------------------------------
 
 void ra_get_stats(const ra_region_t* r, ra_stats_t* out){
-
+    out->bytes_requested = r->requested;
+    out-> bytes_used = r->used;
+    out-> peak_bytes_used = r->peak;
+    out-> bytes_reserved = sizeof(*r) + r->total;
+    out-> chunk_count = 1;
+    out -> slow_path_count = 0;
+    out->reserved[0] = 0;
+    out -> reserved[1] = 0;
 }
 
 
